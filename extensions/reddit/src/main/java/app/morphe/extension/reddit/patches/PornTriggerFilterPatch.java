@@ -240,23 +240,21 @@ public final class PornTriggerFilterPatch {
         try {
             if (!isEnabled()) return comments;
 
-            if (comments instanceof ArrayList<?> list) {
-                Map<String, Comment> byId = null;
-                for (Object item : list) {
-                    if (item instanceof Comment comment) {
-                        if (byId == null) {
-                            byId = new HashMap<>();
-                            for (Object other : list) {
-                                if (other instanceof Comment otherComment) {
-                                    String otherId = otherComment.getKindWithId();
-                                    if (otherId != null) {
-                                        byId.put(otherId, otherComment);
-                                    }
+            Map<String, Comment> byId = null;
+            for (Object item : comments) {
+                if (item instanceof Comment comment) {
+                    if (byId == null) {
+                        byId = new HashMap<>();
+                        for (Object other : comments) {
+                            if (other instanceof Comment otherComment) {
+                                String otherId = otherComment.getKindWithId();
+                                if (otherId != null) {
+                                    byId.put(otherId, otherComment);
                                 }
                             }
                         }
-                        processComment(comment, byId, 0);
                     }
+                    processComment(comment, byId, 0);
                 }
             }
 

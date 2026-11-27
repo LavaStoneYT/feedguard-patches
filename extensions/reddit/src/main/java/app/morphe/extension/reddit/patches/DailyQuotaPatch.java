@@ -194,7 +194,7 @@ public final class DailyQuotaPatch {
                 return elements;
             }
 
-            Set<String> counted = home ? homeIds() : searchIds();
+            Set<String> counted = new LinkedHashSet<>(home ? homeIds() : searchIds());
             int remaining = quota - counted.size();
             if (remaining < 0) {
                 remaining = 0;
@@ -243,7 +243,13 @@ public final class DailyQuotaPatch {
             }
 
             if (!newlyCounted.isEmpty()) {
-                counted.addAll(newlyCounted);
+                synchronized (LOCK) {
+                    if (home) {
+                        homeIds.addAll(newlyCounted);
+                    } else {
+                        searchIds.addAll(newlyCounted);
+                    }
+                }
                 persist();
             }
 
