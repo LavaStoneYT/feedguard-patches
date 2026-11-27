@@ -443,8 +443,8 @@ public final class PornFilterScanner {
     private static boolean isImage(@Nullable String contentType) {
         if (contentType == null) return false;
         String type = contentType.toLowerCase(java.util.Locale.ROOT);
-        return type.startsWith("image/")
-                && !type.startsWith("image/gif")
+        // An animated GIF is decoded as its first frame, which is enough for the decision.
+        return (type.startsWith("image/") || type.equals("application/octet-stream"))
                 && !type.startsWith("image/svg");
     }
 
