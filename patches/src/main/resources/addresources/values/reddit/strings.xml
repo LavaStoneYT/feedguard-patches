@@ -125,6 +125,45 @@ To use an older version, you must &lt;b>uninstall&lt;/b> Reddit and then install
     <string name="morphe_keyword_filters_invalid">Invalid regular expression: %s</string>
     <string name="morphe_filters_saved">Refresh the feed to apply the changes</string>
 
+    <string name="morphe_screen_daily_limits_title">Daily limits</string>
+    <string name="morphe_daily_limits_screen_summary">Limit the posts shown per day</string>
+    <string name="morphe_daily_post_quota_title">Daily post quota</string>
+    <string name="morphe_daily_post_quota_summary">Maximum posts shown per day in the home, popular, latest and other main feed tabs. The tabs share one quota. 0 is off</string>
+    <string name="morphe_daily_search_quota_title">Daily search quota</string>
+    <string name="morphe_daily_search_quota_summary">Maximum posts and comments shown per day in search results. 0 is off</string>
+    <string name="morphe_daily_quota_end_title">You\'ve reached the end</string>
+    <string name="morphe_daily_quota_end_search">You\'ve reached the end of today\'s search results</string>
+    <string name="morphe_daily_quota_end_communities">Suggested communities</string>
+    <string name="morphe_daily_quota_end_communities_empty">Browse a feed to see community suggestions</string>
+
+    <string name="morphe_screen_porn_trigger_filter_title">Porn trigger filter</string>
+    <string name="morphe_porn_trigger_filter_screen_summary">Hide porn triggers with an AI safety model</string>
+    <string name="morphe_porn_trigger_filter_title">Porn trigger filter</string>
+    <string name="morphe_porn_trigger_filter_summary">Hides posts and comments that the model flags as explicit, nude or sexually suggestive. Sends the text and media of posts and comments to Google and Cloudflare</string>
+    <string name="morphe_porn_trigger_filter_threshold_title">Hide threshold</string>
+    <string name="morphe_porn_trigger_filter_threshold_summary">Items with a model score at or above this value are hidden, between 0 and 1. The default is 0.10</string>
+    <string name="morphe_porn_trigger_filter_hide_reddit_nsfw_title">Hide Reddit NSFW at once</string>
+    <string name="morphe_porn_trigger_filter_hide_reddit_nsfw_summary">Hides items that Reddit marks NSFW immediately, without an API call</string>
+    <string name="morphe_porn_trigger_filter_disclosure_title">Privacy</string>
+    <string name="morphe_porn_trigger_filter_disclosure_summary">The filter sends the text and the downscaled media of posts and comments to Google (Gemini) and Cloudflare (clef), using the keys below. The keys are stored encrypted with a key of the Android Keystore. Media is never sent as an URL, only as data</string>
+    <string name="morphe_gemini_api_key_title">Gemini API key</string>
+    <string name="morphe_gemini_api_key_summary">Not set</string>
+    <string name="morphe_gemini_api_key_hint">AI Studio API key</string>
+    <string name="morphe_cloudflare_api_token_title">Cloudflare API token</string>
+    <string name="morphe_cloudflare_api_token_summary">Not set</string>
+    <string name="morphe_cloudflare_api_token_hint">Bearer token of Workers AI</string>
+    <string name="morphe_cloudflare_account_id_title">Cloudflare account ID</string>
+    <string name="morphe_cloudflare_account_id_summary">Not set</string>
+    <string name="morphe_cloudflare_account_id_hint">Account ID of Workers AI</string>
+    <string name="morphe_porn_trigger_filter_key_set">Set. Tap to replace</string>
+    <string name="morphe_porn_trigger_filter_key_store_failed">The key could not be stored</string>
+    <string name="morphe_porn_trigger_filter_test_keys_title">Test keys</string>
+    <string name="morphe_porn_trigger_filter_test_keys_summary">Sends one benign request per provider</string>
+    <string name="morphe_porn_trigger_filter_test_keys_running">Testing the keys…</string>
+    <string name="morphe_porn_trigger_filter_test_keys_ok">OK</string>
+    <string name="morphe_porn_trigger_filter_test_keys_failed">Failed</string>
+    <string name="morphe_porn_trigger_filter_test_keys_missing">Key not set</string>
+
     <string name="morphe_screen_layout_title">Layout</string>
     <string name="morphe_layout_screen_summary">Feed, posts, comments, media and app</string>
     <string name="morphe_layout_home_feed_title">Home feed</string>

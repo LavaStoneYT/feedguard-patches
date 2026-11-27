@@ -96,6 +96,27 @@ public class Settings extends BaseSettings {
      */
     public static final StringSetting KEYWORD_FILTERS = new StringSetting("morphe_keyword_filters", "");
 
+    // Daily limits
+    /**
+     * Maximum posts shown per day in the home, popular, latest and other main feed tabs. 0 is off.
+     */
+    public static final IntegerSetting DAILY_POST_QUOTA = new IntegerSetting("morphe_daily_post_quota", 0);
+    /**
+     * Maximum posts and comments shown per day in search results. 0 is off.
+     */
+    public static final IntegerSetting DAILY_SEARCH_QUOTA = new IntegerSetting("morphe_daily_search_quota", 0);
+
+    // Porn trigger filter
+    public static final BooleanSetting PORN_TRIGGER_FILTER = new BooleanSetting("morphe_porn_trigger_filter", FALSE);
+    /**
+     * Items with a P(yes) at or above this value are hidden.
+     */
+    public static final FloatSetting PORN_TRIGGER_FILTER_THRESHOLD = new FloatSetting("morphe_porn_trigger_filter_threshold", 0.10f, parent(PORN_TRIGGER_FILTER));
+    /**
+     * Items that Reddit marks NSFW are hidden at once, without an API call.
+     */
+    public static final BooleanSetting PORN_TRIGGER_FILTER_HIDE_REDDIT_NSFW = new BooleanSetting("morphe_porn_trigger_filter_hide_reddit_nsfw", TRUE, parent(PORN_TRIGGER_FILTER));
+
     // Layout
     public static final BooleanSetting ALWAYS_SHOW_HIDE = new BooleanSetting("morphe_always_show_hide", FALSE);
     public static final EnumSetting<AutoModeratorComments> AUTOMODERATOR_COMMENTS = new EnumSetting<>("morphe_automoderator_comments", AutoModeratorComments.SHOW);

@@ -6,11 +6,19 @@ public final class RedditVideo {
         throw new UnsupportedOperationException("Stub");
     }
 
-    public String getDownloadUrl() {
+    public String getFallBackUrl() {
         throw new UnsupportedOperationException("Stub");
     }
 
-    public String getFallBackUrl() {
+    public String getHlsUrl() {
+        throw new UnsupportedOperationException("Stub");
+    }
+
+    public String getPackagedMp4Url() {
+        throw new UnsupportedOperationException("Stub");
+    }
+
+    public String getDownloadUrl() {
         throw new UnsupportedOperationException("Stub");
     }
 
@@ -18,7 +26,7 @@ public final class RedditVideo {
         throw new UnsupportedOperationException("Stub");
     }
 
-    public String getHlsUrl() {
+    public int getDuration() {
         throw new UnsupportedOperationException("Stub");
     }
 }

@@ -1,5 +1,9 @@
 package com.reddit.domain.model;
 
+import com.reddit.domain.model.RichTextResponse;
+
+import java.util.List;
+
 @SuppressWarnings("unused")
 public final class Comment extends IComment {
     public String getKindWithId() {
@@ -19,6 +23,42 @@ public final class Comment extends IComment {
     }
 
     public boolean getStickied() {
+        throw new UnsupportedOperationException("Stub");
+    }
+
+    public String getBody() {
+        throw new UnsupportedOperationException("Stub");
+    }
+
+    public List<Comment> getReplies() {
+        throw new UnsupportedOperationException("Stub");
+    }
+
+    public int getDepth() {
+        throw new UnsupportedOperationException("Stub");
+    }
+
+    public String getSubreddit() {
+        throw new UnsupportedOperationException("Stub");
+    }
+
+    public String getLinkTitle() {
+        throw new UnsupportedOperationException("Stub");
+    }
+
+    public String getLinkUrl() {
+        throw new UnsupportedOperationException("Stub");
+    }
+
+    public String getParentKindWithId() {
+        throw new UnsupportedOperationException("Stub");
+    }
+
+    public String getLinkKindWithId() {
+        throw new UnsupportedOperationException("Stub");
+    }
+
+    public RichTextResponse getRtjson() {
         throw new UnsupportedOperationException("Stub");
     }
 
