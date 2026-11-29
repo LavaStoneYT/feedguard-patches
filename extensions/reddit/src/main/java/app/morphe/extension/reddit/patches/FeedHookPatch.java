@@ -60,7 +60,8 @@ public final class FeedHookPatch {
     }
 
     private static boolean isEnabled() {
-        return FeedAutoScrollPatch.isTrackingFeeds() || GlassNavigationBarTopTabs.isTrackingFeeds();
+        return FeedAutoScrollPatch.isTrackingFeeds() || GlassNavigationBarTopTabs.isTrackingFeeds()
+                || DailyQuotaPatch.isPatchIncluded();
     }
 
     static boolean isOnScreen(VisibilityFlow flow) {
