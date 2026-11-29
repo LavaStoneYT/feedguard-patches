@@ -25,20 +25,28 @@ the fingerprints may not match.
 - The **home, popular, latest and other main feed tabs share one counter**. Search
   results (posts and comments) have a counter of their own. **Subreddit and profile
   feeds are unaffected.**
-- Each unique post is counted **once, on the day it is first shown**. Ads, shelves,
-  and posts hidden by the keyword/flair/porn trigger filters are never counted, also
-  after choosing View anyway.
+- A post is counted **once, on the day it is really visible on the screen: when at
+  least half of it is inside the viewport**, never when it is merely bound, prefetched
+  or paginated. Ads, shelves, and posts hidden by the keyword/flair/porn trigger
+  filters are never counted, also after choosing View anyway.
 - The counted post ids and the local date are persisted. On every read, the stored
   date is compared with today's local date and the count resets when the day changed.
   There are no timers. Force-stopping and relaunching the app keeps the count.
-- At the quota: no new posts and no pagination. Pull to refresh and auto refresh
-  cannot bypass the quota (the persisted count is the gate; auto refresh is skipped
-  entirely). Already counted posts still render.
-- When the quota is reached, an **end card dialog** is shown: on the home feed an
-  animated checkmark, an animated "You've reached the end", and suggested communities
-  from the app's own recommendations (the recommendation source and the subreddits of
-  the served posts); on search, the text only. The animation runs once per day; the
-  date is persisted, and later cards are static.
+- The feed **loads and renders no more posts than the quota allows**: a feed page is
+  truncated at the post beyond the quota and no pagination happens beyond it, so pull
+  to refresh and auto refresh cannot bypass the quota (the persisted ids are the
+  gate; auto refresh is skipped entirely). Posts that were already loaded today
+  still render.
+- When the quota was already used when a feed loads, the end card shows **alone**.
+- When the user truly reaches the end — when the last post the quota allows, the
+  quota-th loaded post, has been viewed with at least half of it on the screen — an
+  **end card shows as the last list item, right below that post**: on the home feed an
+  animated checkmark with an animated "You've reached the end", on search the text
+  only. It never shows earlier: not when the count hits the quota, not on bind,
+  prefetch or pagination, not at the top of the feed, and never in place of a post.
+- The animation runs **once per day, only when the card first appears on the screen**;
+  the day flag is set at that moment, and later appearances of the same day are
+  static. There are no suggested communities.
 
 Settings (Morphe settings → Daily limits):
 
@@ -85,11 +93,22 @@ Settings (Morphe settings → Daily limits):
   comments are collapsed, and expanding them acts as **View anyway**. Hidden search
   result comments are removed from the results.
 - The **API keys come from the app settings** (Gemini key; Cloudflare token and
-  account ID) and are stored **encrypted with a key of the Android Keystore**. They
-  are never logged and never baked into the APK or the .mpp file. The settings screen
-  discloses that the text and media of posts and comments are sent to Google and
-  Cloudflare, and has a **Test keys** button that sends one benign request per
-  provider.
+  account ID) and are stored **encrypted with AES-GCM and a key of the Android
+  Keystore** (the key is generated inside the keystore, with a fresh random IV per
+  write that is kept with the ciphertext; no StrongBox and no user authentication
+  are requested). If the device keystore is unavailable, the keys still save, with
+  the app-private storage in plain form, and the settings say so. Storing never
+  depends on the network or on a passing test, and on failure the typed value is
+  never lost. The only validation is the trimmed value being non-empty with no
+  inner whitespace: prefixes, lengths and characters of valid keys are never
+  checked, so new style keys such as Gemini `AQ.` keys and Cloudflare `cfut_`/`cfat_`
+  tokens are accepted as well as legacy ones. The keys are never logged and never
+  baked into the APK or the .mpp file, and the settings show them masked. The
+  settings screen discloses that the text and media of posts and comments are sent
+  to Google and Cloudflare, and has a **Test keys** button that runs one tiny real
+  model call per provider, off the main thread, and shows each result with its
+  HTTP status and the error reason, such as `ACCESS_TOKEN_TYPE_UNSUPPORTED`, or the
+  network error such as no network. A failing test never prevents saving a key.
 
 Settings (Morphe settings → Porn trigger filter):
 
@@ -160,14 +179,30 @@ fields.
 
 ## Limits
 
-- Compatibility is declared for Reddit 2026.37.0 only. The `getOver18` hook and the
-  feed element fingerprints were verified against exactly this build.
-- Counting happens at the modern feed element processor (the same hook point as the
-  keyword/flair filters, placed after them in the hook chain). Old-style `Listing`
-  feeds, which carry no feed type, are not counted; subreddit and profile feeds are
-  exempt anyway.
-- The end card is a styled dialog over the feed, not an in-feed card: the extension
-  is View-based Java and cannot inject Compose feed cards at the model layer.
+- Compatibility is declared for Reddit 2026.37.0 only. The `getOver18` hook, the
+  feed element fingerprints and the layout pass hooks of the feed list state were
+  verified against exactly this build. The placement offset and size fields of the
+  feed list item class (`p` and `q` in 2026.37.0) are matched by name, validated
+  against the class, and would fail loudly on another version.
+- Loading and page admission are capped at the modern feed element processor (the
+  same hook point as the keyword/flair filters, placed after them in the hook chain);
+  the counting itself happens in the layout pass of the feed list state. Old-style
+  `Listing` feeds, which carry no feed type, are not capped or counted; subreddit
+  and profile feeds are exempt anyway.
+- The end card is a real view in the view tree of the feed's Compose host, positioned
+  right below the last allowed post as the last list item. The extension is View-
+  based Java and cannot inject Compose feed cards at the model layer, so the card
+  places itself with the framework layout logic of its own LinearLayout, from inside
+  the class, and the feed's Compose host is found as the largest on-screen
+  ComposeView of the activity. The card is clipped to that host, never covering a
+  post, and it only exists in the view tree while it shows. The card's position is
+  exact while the last allowed post is visible; when the user scrolls further away
+  from it, the last computed position holds, because the end of the feed bounds the
+  scroll there anyway.
+- Visibility counting covers the Compose list feeds (home family and search). The
+  staggered grid feed of the opt-in tablet grid layout is not counted by visibility:
+  its pages are still capped by the data layer, but its end card only shows the next
+  time a list feed session runs.
 - For posts, the filter's "Hidden by filter" state uses Reddit's native NSFW
   presentation (blurred media, "sensitive content", tap to view). The label reads as
   Reddit's own sensitive content notice rather than a custom "Hidden by filter"
@@ -190,6 +225,9 @@ fields.
 - The patch order dependency: the porn trigger filter matches the feed element text
   constructor fingerprints with small match windows, because the keyword filter patch
   (which runs first, alphabetically) injects instructions between the text fields.
+- The pure rules (page admission, visibility, the show and hide rule of the end card
+  and its animation rule) are in `DailyQuotaRules` and unit tested on the JVM; the
+  secure store logic is in `KeyVault` and unit tested on the JVM.
 
 ## Repository layout
 
@@ -201,9 +239,12 @@ them. No API keys or Reddit binaries are committed.
 patches/src/main/kotlin/app/morphe/patches/reddit/misc/quota/           # quota patch
 patches/src/main/kotlin/app/morphe/patches/reddit/misc/contentfilter/   # filter patch
 extensions/reddit/src/main/java/app/morphe/extension/reddit/patches/DailyQuotaPatch.java
+extensions/reddit/src/main/java/app/morphe/extension/reddit/patches/DailyQuotaRules.java
 extensions/reddit/src/main/java/app/morphe/extension/reddit/patches/PornTriggerFilterPatch.java
 extensions/reddit/src/main/java/app/morphe/extension/reddit/patches/contentfilter/
+   (SecureKeyStore.java, KeyVault.java, PornFilterProviders.java, …)
 extensions/reddit/src/main/java/app/morphe/extension/reddit/settings/   # settings additions
+extensions/reddit/src/test/java/                                        # unit tests of the pure logic
 extensions/reddit/stub/                                                # compile stubs
 patches/src/main/resources/addresources/values/reddit/strings.xml      # strings
 dist/                                                                  # built .mpp
