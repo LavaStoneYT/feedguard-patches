@@ -69,16 +69,39 @@ public final class PornFilterProviders {
     }
 
     /**
-     * Thrown when a provider call fails. The caller retries with backoff and then
-     * fails closed by keeping the item hidden.
+     * Thrown when a provider call fails, with the HTTP status and the reason when the
+     * provider answered. The caller retries with backoff and then fails closed by
+     * keeping the item hidden.
      */
     public static final class ProviderException extends Exception {
+        /**
+         * The HTTP status of the provider answer, or 0 when the request did not reach the
+         * provider, such as with no network.
+         */
+        public final int httpStatus;
+
+        /**
+         * The reason of the failure, from the provider answer or the network error. Never
+         * contains key material.
+         */
+        public final String reason;
+
         public ProviderException(String message) {
             super(message);
+            this.httpStatus = 0;
+            this.reason = null;
         }
 
         ProviderException(String message, Throwable cause) {
             super(message, cause);
+            this.httpStatus = 0;
+            this.reason = null;
+        }
+
+        public ProviderException(String message, int httpStatus, String reason) {
+            super(message);
+            this.httpStatus = httpStatus;
+            this.reason = reason;
         }
     }
 
@@ -261,7 +284,7 @@ public final class PornFilterProviders {
     // region Shared
 
     /**
-     * Result of a key test.
+     * Result of a key test. The key itself is never part of a result and never logged.
      */
     public static final class TestResult {
         /**
@@ -274,25 +297,41 @@ public final class PornFilterProviders {
          */
         public final float p;
 
-        TestResult(boolean ok, float p) {
+        /**
+         * The HTTP status of the provider answer, or 0 when the request did not reach the
+         * provider, such as with no network, or when no key is set.
+         */
+        public final int httpStatus;
+
+        /**
+         * The reason of the failure, named after the real cause, or null on success.
+         */
+        public final String reason;
+
+        TestResult(boolean ok, float p, int httpStatus, String reason) {
             this.ok = ok;
             this.p = p;
+            this.httpStatus = httpStatus;
+            this.reason = reason;
         }
     }
 
     /**
-     * Tests the stored Gemini key with one benign text request.
+     * Tests the stored Gemini key with one benign text request. The test is a real
+     * model call, not a token verification endpoint, so a key the decision API
+     * rejects, such as an unsupported access token type, shows the reason of the
+     * provider answer. Never the key itself.
      */
     public static TestResult testGeminiKey() {
         if (SecureKeyStore.get(SecureKeyStore.GEMINI_API_KEY).isEmpty()) {
-            return new TestResult(false, Float.NaN);
+            return new TestResult(false, Float.NaN, 0, "Key not set");
         }
 
         try {
             return new TestResult(true, askGemini(
-                    QUESTION + "\n\nContext:\nA test of a benign text: The sky is blue.", null, null));
+                    QUESTION + "\n\nContext:\nA test of a benign text: The sky is blue.", null, null), 200, null);
         } catch (Exception ex) {
-            return new TestResult(false, Float.NaN);
+            return failureResult(ex);
         }
     }
 
@@ -302,15 +341,55 @@ public final class PornFilterProviders {
     public static TestResult testCloudflareKeys() {
         if (SecureKeyStore.get(SecureKeyStore.CLOUDFLARE_ACCOUNT_ID).isEmpty()
                 || SecureKeyStore.get(SecureKeyStore.CLOUDFLARE_API_TOKEN).isEmpty()) {
-            return new TestResult(false, Float.NaN);
+            return new TestResult(false, Float.NaN, 0, "Cloudflare account ID or token not set");
         }
 
         try {
             return new TestResult(true, askClefText(
-                    QUESTION + "\n\nContext:\nA test of a benign text: The sky is blue."));
+                    QUESTION + "\n\nContext:\nA test of a benign text: The sky is blue."), 200, null);
         } catch (Exception ex) {
-            return new TestResult(false, Float.NaN);
+            return failureResult(ex);
         }
+    }
+
+    /**
+     * @return The result of a failed key test, with the HTTP status and the reason named
+     * after the real cause, never with key material.
+     */
+    private static TestResult failureResult(Exception ex) {
+        if (ex instanceof ProviderException providerException) {
+            if (providerException.httpStatus > 0) {
+                String reason = providerException.reason == null
+                        ? providerException.getMessage()
+                        : providerException.reason;
+                return new TestResult(false, Float.NaN, providerException.httpStatus, reason);
+            }
+            return new TestResult(false, Float.NaN, 0,
+                    networkReason(providerException.getCause(), providerException.getMessage()));
+        }
+        return new TestResult(false, Float.NaN, 0, ex.getClass().getSimpleName());
+    }
+
+    /**
+     * @return The reason a request did not reach the provider, such as no network.
+     */
+    static String networkReason(Throwable cause, String fallback) {
+        if (cause == null) {
+            return fallback;
+        }
+        if (cause instanceof java.net.UnknownHostException) {
+            return "No network (unknown host)";
+        }
+        if (cause instanceof java.net.SocketTimeoutException) {
+            return "No network (timeout)";
+        }
+        if (cause instanceof java.io.IOException) {
+            String message = cause.getMessage();
+            return "Network error" + (message == null || message.isBlank()
+                    ? "" : " (" + message + ")");
+        }
+        String message = cause.getMessage();
+        return message == null || message.isBlank() ? fallback : cause.getClass().getSimpleName();
     }
 
     private static String toDataUrl(String mimeType, byte[] data) {
@@ -348,21 +427,110 @@ public final class PornFilterProviders {
                     : connection.getErrorStream());
 
             if (code == 429 || code >= 500) {
-                throw new ProviderException("HTTP " + code);
+                throw new ProviderException("HTTP " + code, code, errorReason(response));
             }
             if (code < 200 || code >= 300) {
-                // A bad request or a forbidden key is a permanent failure for this provider.
-                throw new ProviderException("HTTP " + code + ": " + response);
+                // A bad request or a forbidden key is a permanent failure for this
+                // provider. The reason names the real cause, never the key.
+                throw new ProviderException("HTTP " + code, code, errorReason(response));
             }
 
             return new JSONObject(response);
         } catch (IOException | JSONException ex) {
+            // The request did not reach the provider, such as with no network.
             throw new ProviderException("Request failed", ex);
         } finally {
             if (connection != null) {
                 connection.disconnect();
             }
         }
+    }
+
+    /**
+     * Reads the reason out of the error body of a provider answer. The reason names the
+     * real cause of the failure, such as an unsupported access token type, and never
+     * contains key material: Google and Cloudflare echo statuses and messages, not keys.
+     *
+     * @param response The raw error body, or empty when there is none.
+     * @return The reason, bounded in length, or null when the body has no reason.
+     */
+    static String errorReason(String response) {
+        if (response == null || response.isBlank()) {
+            return null;
+        }
+
+        try {
+            JSONObject errorBody = new JSONObject(response);
+
+            // Google style: { "error": { "code": 401, "message": "...", "status": "...",
+            // "details": [ { "reason": "ACCESS_TOKEN_TYPE_UNSUPPORTED" } ] } }
+            JSONObject googleError = errorBody.optJSONObject("error");
+            if (googleError != null) {
+                // The most specific reason, such as an unsupported access token type,
+                // comes first.
+                JSONArray details = googleError.optJSONArray("details");
+                if (details != null && details.length() > 0) {
+                    JSONObject firstDetail = details.optJSONObject(0);
+                    String detailReason = firstDetail == null ? null : firstDetail.optString("reason", "");
+                    if (!detailReason.isBlank()) {
+                        return bound(detailReason);
+                    }
+                }
+
+                String status = googleError.optString("status", "");
+                String message = googleError.optString("message", "");
+                String reason = joinNonBlank(status, message);
+                if (!reason.isEmpty()) {
+                    return bound(reason);
+                }
+            }
+
+            // Cloudflare style: { "success": false, "errors": [ { "code": 9109, "message": "..." } ] }
+            JSONArray cloudflareErrors = errorBody.optJSONArray("errors");
+            if (cloudflareErrors != null && cloudflareErrors.length() > 0) {
+                JSONObject first = cloudflareErrors.optJSONObject(0);
+                if (first != null) {
+                    String code = first.has("code") ? String.valueOf(first.opt("code")) : "";
+                    String message = first.optString("message", "");
+                    String reason = joinNonBlank(code, message);
+                    if (!reason.isEmpty()) {
+                        return bound(reason);
+                    }
+                }
+            }
+
+            // Cloudflare Workers AI: { "success": false, "errors": [ "..." ] } or a plain message.
+            if (cloudflareErrors != null && cloudflareErrors.length() > 0) {
+                String first = cloudflareErrors.optString(0, "");
+                if (!first.isBlank()) {
+                    return bound(first);
+                }
+            }
+
+            String message = errorBody.optString("message", "");
+            if (!message.isBlank()) {
+                return bound(message);
+            }
+        } catch (Exception ignored) {
+            // An unparsable body: fall back to the bounded raw body.
+        }
+
+        return bound(response);
+    }
+
+    private static String joinNonBlank(String first, String second) {
+        if (first == null || first.isBlank()) {
+            return second == null ? "" : second;
+        }
+        if (second == null || second.isBlank()) {
+            return first;
+        }
+        return first + ": " + second;
+    }
+
+    private static String bound(String reason) {
+        String compact = reason.replaceAll("\\s+", " ").trim();
+        return compact.length() > 200 ? compact.substring(0, 200) + "…" : compact;
     }
 
     private static String readFully(InputStream stream) throws IOException {

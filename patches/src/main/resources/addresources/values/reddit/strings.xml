@@ -133,8 +133,6 @@ To use an older version, you must &lt;b>uninstall&lt;/b> Reddit and then install
     <string name="morphe_daily_search_quota_summary">Maximum posts and comments shown per day in search results. 0 is off</string>
     <string name="morphe_daily_quota_end_title">You\'ve reached the end</string>
     <string name="morphe_daily_quota_end_search">You\'ve reached the end of today\'s search results</string>
-    <string name="morphe_daily_quota_end_communities">Suggested communities</string>
-    <string name="morphe_daily_quota_end_communities_empty">Browse a feed to see community suggestions</string>
 
     <string name="morphe_screen_porn_trigger_filter_title">Porn trigger filter</string>
     <string name="morphe_porn_trigger_filter_screen_summary">Hide porn triggers with an AI safety model</string>
@@ -156,13 +154,18 @@ To use an older version, you must &lt;b>uninstall&lt;/b> Reddit and then install
     <string name="morphe_cloudflare_account_id_summary">Not set</string>
     <string name="morphe_cloudflare_account_id_hint">Account ID of Workers AI</string>
     <string name="morphe_porn_trigger_filter_key_set">Set. Tap to replace</string>
+    <string name="morphe_porn_trigger_filter_key_saved">Saved:</string>
+    <string name="morphe_porn_trigger_filter_key_removed">The key was removed</string>
+    <string name="morphe_porn_trigger_filter_key_saved_fallback">Saved, but only unencrypted in the app-private storage (device keystore unavailable: %s)</string>
+    <string name="morphe_porn_trigger_filter_key_fallback_notice">The device keystore is unavailable, so this key is stored unencrypted in the app-private storage</string>
+    <string name="morphe_porn_trigger_filter_key_fallback_summary">(stored unencrypted, device keystore unavailable)</string>
+    <string name="morphe_porn_trigger_filter_key_invalid_whitespace">The key contains inner whitespace. Pasted keys sometimes include spaces or line breaks. Remove them and try again</string>
     <string name="morphe_porn_trigger_filter_key_store_failed">The key could not be stored</string>
     <string name="morphe_porn_trigger_filter_test_keys_title">Test keys</string>
-    <string name="morphe_porn_trigger_filter_test_keys_summary">Sends one benign request per provider</string>
+    <string name="morphe_porn_trigger_filter_test_keys_summary">Sends one benign request per provider and shows each result with its HTTP status and error reason. A failing test never prevents saving a key</string>
     <string name="morphe_porn_trigger_filter_test_keys_running">Testing the keys…</string>
     <string name="morphe_porn_trigger_filter_test_keys_ok">OK</string>
     <string name="morphe_porn_trigger_filter_test_keys_failed">Failed</string>
-    <string name="morphe_porn_trigger_filter_test_keys_missing">Key not set</string>
 
     <string name="morphe_screen_layout_title">Layout</string>
     <string name="morphe_layout_screen_summary">Feed, posts, comments, media and app</string>

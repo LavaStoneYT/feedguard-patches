@@ -9,31 +9,33 @@ package app.morphe.extension.reddit.patches.contentfilter;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.util.Base64;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
 
-import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
-import java.security.SecureRandom;
 
-import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
-import javax.crypto.spec.GCMParameterSpec;
 
 import app.morphe.extension.shared.Logger;
 
 /**
- * Stores the API keys of the porn trigger filter, encrypted with a key that never leaves
- * the Android Keystore. The values are never logged and are never written to the
+ * Stores the API keys of the porn trigger filter, encrypted with an AES key that never
+ * leaves the Android Keystore. The values are never logged and are never written to the
  * plain preferences file that the Morphe settings use.
+ * <p>
+ * The AES key is generated inside the Android Keystore with {@link KeyGenParameterSpec}
+ * for GCM with no padding, without StrongBox and without user authentication, so the
+ * key works on every device that has a Keystore. If the keystore key cannot be
+ * obtained, the value is still stored, as the plaintext fallback of the app-private
+ * storage, and the user is told. Storing never depends on the network.
+ * <p>
+ * The pure logic is in {@link KeyVault}, which is unit tested.
  */
 public final class SecureKeyStore {
     private static final String PREFERENCES_NAME = "morphe_porn_filter_keys";
     private static final String KEYSTORE_ALIAS = "morphe_porn_trigger_filter";
     private static final String KEYSTORE_TYPE = "AndroidKeyStore";
-    private static final String CIPHER = "AES/GCM/NoPadding";
-    private static final int GCM_TAG_BITS = 128;
-    private static final int IV_BYTES = 12;
 
     /**
      * Key names of the stored secrets.
@@ -42,93 +44,94 @@ public final class SecureKeyStore {
     public static final String CLOUDFLARE_API_TOKEN = "cloudflare_api_token";
     public static final String CLOUDFLARE_ACCOUNT_ID = "cloudflare_account_id";
 
-    private static final Object LOCK = new Object();
+    /**
+     * Result of storing a secret, so the settings can name the real cause.
+     */
+    public static final class PutOutcome {
+        /**
+         * If the value was stored, encrypted or as the plaintext fallback.
+         */
+        public final boolean stored;
 
-    private static SharedPreferences preferences;
+        /**
+         * If the value was stored encrypted with AES-GCM.
+         */
+        public final boolean encrypted;
+
+        /**
+         * The failure reason of the keystore, or null if nothing failed. The caller
+         * tells the user when the value is only stored with the fallback.
+         */
+        public final String keystoreFailure;
+
+        PutOutcome(boolean stored, boolean encrypted, String keystoreFailure) {
+            this.stored = stored;
+            this.encrypted = encrypted;
+            this.keystoreFailure = keystoreFailure;
+        }
+    }
+
+    private static final Object LOCK = new Object();
+    private static KeyVault vault;
 
     private SecureKeyStore() {
     }
 
-    private static SharedPreferences getPreferences() {
-        synchronized (LOCK) {
-            if (preferences == null) {
-                Context context = app.morphe.extension.shared.Utils.getContext();
-                if (context == null) {
-                    return null;
-                }
-                preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE);
-            }
-            return preferences;
-        }
-    }
-
     /**
-     * @return If a value is stored for the key.
+     * @param name The name of the secret.
+     * @return The decrypted value, or an empty string if it is not stored or cannot be
+     * decrypted.
      */
-    public static boolean isSet(String key) {
-        SharedPreferences prefs = getPreferences();
-        return prefs != null && !prefs.getString(key, "").isEmpty();
+    public static String get(String name) {
+        KeyVault store = vault();
+        return store == null ? "" : store.get(name);
     }
 
     /**
-     * @return The decrypted value, or an empty string if it is not stored or cannot be decrypted.
+     * @param name The name of the secret.
+     * @return If a value is stored for the secret.
      */
-    public static String get(String key) {
-        try {
-            SharedPreferences prefs = getPreferences();
-            if (prefs == null) return "";
-
-            String stored = prefs.getString(key, "");
-            if (stored.isEmpty()) return "";
-
-            byte[] data = Base64.decode(stored, Base64.NO_WRAP);
-            byte[] iv = new byte[IV_BYTES];
-            System.arraycopy(data, 0, iv, 0, IV_BYTES);
-
-            Cipher cipher = Cipher.getInstance(CIPHER);
-            cipher.init(Cipher.DECRYPT_MODE, getKey(), new GCMParameterSpec(GCM_TAG_BITS, iv));
-            cipher.updateAAD(key.getBytes(StandardCharsets.UTF_8));
-            byte[] plain = cipher.doFinal(data, IV_BYTES, data.length - IV_BYTES);
-            return new String(plain, StandardCharsets.UTF_8);
-        } catch (Exception ex) {
-            // A wrong value or a key that was invalidated. Never log the value itself.
-            Logger.printException(() -> "Could not read secure key: " + key, ex);
-            return "";
-        }
+    public static boolean isSet(String name) {
+        KeyVault store = vault();
+        return store != null && store.isSet(name);
     }
 
     /**
-     * Encrypts and stores the value. Storing an empty value removes the key.
+     * @param name The name of the secret.
+     * @return If the secret is only stored with the plaintext fallback, because the
+     * keystore key could not be obtained.
+     */
+    public static boolean isFallback(String name) {
+        KeyVault store = vault();
+        return store != null && store.isFallback(name);
+    }
+
+    /**
+     * Stores the trimmed value, encrypted with AES-GCM and a fresh random IV that is
+     * kept with the ciphertext. Storing an empty value removes the secret. Storing
+     * never depends on the network or on a passing test. Runs preferences and keystore
+     * access, so it is called off the main thread by the settings.
      *
-     * @return If the value was stored.
+     * @param name         The name of the secret.
+     * @param trimmedValue The trimmed and validated value.
+     * @return The outcome of storing, with the real cause named on failure.
      */
-    public static boolean put(String key, String value) {
+    public static PutOutcome put(String name, String trimmedValue) {
         try {
-            SharedPreferences prefs = getPreferences();
-            if (prefs == null) return false;
-
-            if (value == null || value.trim().isEmpty()) {
-                prefs.edit().remove(key).commit();
-                return true;
+            KeyVault store = vault();
+            if (store == null) {
+                return new PutOutcome(false, false, "No app context for the settings storage");
             }
 
-            byte[] iv = new byte[IV_BYTES];
-            new SecureRandom().nextBytes(iv);
-
-            Cipher cipher = Cipher.getInstance(CIPHER);
-            cipher.init(Cipher.ENCRYPT_MODE, getKey());
-            cipher.updateAAD(key.getBytes(StandardCharsets.UTF_8));
-            byte[] encrypted = cipher.doFinal(value.trim().getBytes(StandardCharsets.UTF_8));
-
-            byte[] data = new byte[IV_BYTES + encrypted.length];
-            System.arraycopy(iv, 0, data, 0, IV_BYTES);
-            System.arraycopy(encrypted, 0, data, IV_BYTES, encrypted.length);
-
-            prefs.edit().putString(key, Base64.encodeToString(data, Base64.NO_WRAP)).commit();
-            return true;
+            KeyVault.PutResult result = store.put(name, trimmedValue);
+            if (!result.stored) {
+                Logger.printException(() -> "Could not store secure key: " + name
+                        + " because: " + result.failure);
+            }
+            return new PutOutcome(result.stored, result.encrypted, result.failure);
         } catch (Exception ex) {
-            Logger.printException(() -> "Could not store secure key: " + key, ex);
-            return false;
+            Logger.printException(() -> "Could not store secure key: " + name, ex);
+            return new PutOutcome(false, false, ex.getClass().getSimpleName());
         }
     }
 
@@ -136,27 +139,107 @@ public final class SecureKeyStore {
      * Removes all stored secrets.
      */
     public static void clear() {
-        SharedPreferences prefs = getPreferences();
-        if (prefs != null) {
-            prefs.edit().clear().commit();
+        KeyVault store = vault();
+        if (store != null) {
+            store.clearAll();
         }
     }
 
     /**
-     * @return The AES key of the Android Keystore, created on first use.
+     * @return The vault with the app-private preferences and the Android Keystore key
+     * source, or null if the app context is not available yet.
      */
-    private static SecretKey getKey() throws Exception {
-        KeyStore keyStore = KeyStore.getInstance(KEYSTORE_TYPE);
-        keyStore.load(null);
+    private static KeyVault vault() {
+        synchronized (LOCK) {
+            if (vault != null) {
+                return vault;
+            }
 
-        KeyStore.Entry entry = keyStore.getEntry(KEYSTORE_ALIAS, null);
-        if (entry instanceof KeyStore.SecretKeyEntry secretKeyEntry) {
-            return secretKeyEntry.getSecretKey();
+            Context context = app.morphe.extension.shared.Utils.getContext();
+            if (context == null) {
+                return null;
+            }
+
+            SharedPreferences preferences =
+                    context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE);
+            KeyVault.Storage storage = new PreferencesStorage(preferences);
+            KeyVault.KeySource keySource = new KeystoreKeySource();
+            vault = new KeyVault(storage, keySource);
+            return vault;
+        }
+    }
+
+    /**
+     * The app-private preferences as the string storage of the vault.
+     */
+    private static final class PreferencesStorage implements KeyVault.Storage {
+        private final SharedPreferences preferences;
+
+        PreferencesStorage(SharedPreferences preferences) {
+            this.preferences = preferences;
         }
 
-        KeyGenerator generator = KeyGenerator.getInstance("AES", KEYSTORE_TYPE);
-        SecretKey key = generator.generateKey();
-        keyStore.setEntry(KEYSTORE_ALIAS, new KeyStore.SecretKeyEntry(key), null);
-        return key;
+        @Override
+        public String read(String name) {
+            return preferences.getString(name, null);
+        }
+
+        @Override
+        public void write(String name, String value) {
+            if (!preferences.edit().putString(name, value).commit()) {
+                throw new IllegalStateException("The preferences commit was rejected");
+            }
+        }
+
+        @Override
+        public void delete(String name) {
+            preferences.edit().remove(name).commit();
+        }
+    }
+
+    /**
+     * The AES-GCM key of the Android Keystore. The key is generated inside the
+     * keystore with a {@link KeyGenParameterSpec}, which is what the keystore
+     * requires, and stays there: it is never exported and never written out. No
+     * StrongBox and no user authentication are requested, so every device with a
+     * Keystore can use the key.
+     */
+    private static final class KeystoreKeySource implements KeyVault.KeySource {
+        @Override
+        public SecretKey obtainKey() throws Exception {
+            KeyStore keyStore = KeyStore.getInstance(KEYSTORE_TYPE);
+            keyStore.load(null);
+
+            KeyStore.Entry entry = keyStore.getEntry(KEYSTORE_ALIAS, null);
+            if (entry instanceof KeyStore.SecretKeyEntry secretKeyEntry) {
+                return secretKeyEntry.getSecretKey();
+            }
+
+            // A stale or damaged entry of an earlier version is replaced.
+            if (entry != null) {
+                keyStore.deleteEntry(KEYSTORE_ALIAS);
+            }
+
+            KeyGenerator generator = KeyGenerator.getInstance(
+                    KeyProperties.KEY_ALGORITHM_AES, KEYSTORE_TYPE);
+            generator.init(new KeyGenParameterSpec.Builder(
+                    KEYSTORE_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build());
+
+            // Generated inside the Android Keystore and stored under the alias at once.
+            // An imported or caller-provided key, or a keystore without a spec, is
+            // exactly what made storing fail on real devices.
+            SecretKey key = generator.generateKey();
+
+            entry = keyStore.getEntry(KEYSTORE_ALIAS, null);
+            if (entry instanceof KeyStore.SecretKeyEntry secretKeyEntry) {
+                return secretKeyEntry.getSecretKey();
+            }
+            return key;
+        }
     }
 }

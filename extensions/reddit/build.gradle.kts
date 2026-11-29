@@ -10,6 +10,12 @@ dependencies {
 
     // Used by SpoofSignaturePatch.
     implementation(libs.hiddenapi)
+
+    // Unit tests of the pure logic, such as the secure key store.
+    testImplementation(libs.junit)
+    testImplementation(libs.json)
+    testImplementation(project(":extensions:shared:library"))
+    testImplementation(libs.morphe.extensions.library)
 }
 
 configure<ApplicationExtension> {
@@ -17,5 +23,9 @@ configure<ApplicationExtension> {
 
     defaultConfig {
         minSdk = 28
+    }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
     }
 }
