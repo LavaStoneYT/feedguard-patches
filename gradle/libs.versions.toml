@@ -19,7 +19,7 @@ kxml2 = "2.3.0"
 morphe-patcher = "2.6.0"
 morphe-patches-library = "2.3.1"
 protobuf = "0.10.1"
-protoc = "4.36.2"
+protoc = "4.37.0"
 quackjs-java = "0.1.4"
 smali = "5a5249e22f"
 
